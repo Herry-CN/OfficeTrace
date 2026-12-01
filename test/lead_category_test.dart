@@ -44,13 +44,119 @@ void main() {
       expect(LeadCategory.normalize('resource|expert'), 'resource');
       expect(LeadCategory.normalize('supply'), 'resource');
       expect(LeadCategory.normalize('供应'), 'resource');
+      expect(LeadCategory.normalize('purchase'), 'procurement');
       expect(LeadCategory.normalize('政策变化'), 'other');
       expect(LeadCategory.normalize('商机 / 资源类重要信息'), 'other');
       expect(LeadCategory.filterValues, hasLength(5));
       expect(
         LeadCategory.filterValues,
-        containsAll(['recruitment', 'procurement', 'resource', 'expert', 'other']),
+        containsAll(
+          ['recruitment', 'procurement', 'resource', 'expert', 'other'],
+        ),
       );
+    });
+
+    test('remaps every dirty label from the live dropdown screenshot', () {
+      const screenshotLabels = <String, String>{
+        '商机 / 资源类重要信息': 'other',
+        '培训': 'other',
+        '培训机会': 'other',
+        '寻求合作资源': 'resource',
+        '寻找合作伙伴': 'resource',
+        '寻找合作伙伴、渠道、供应商、场地等': 'resource',
+        '寻找合作资源': 'resource',
+        '寻找咨询老师或专家': 'expert',
+        '寻找渠道': 'resource',
+        '寻找资源': 'resource',
+        '寻找顾问': 'expert',
+        '寻找顾问、老师、专家': 'expert',
+        '招聘': 'recruitment',
+        '招聘信息': 'recruitment',
+        '政策与规划': 'other',
+        '政策变化': 'other',
+        '政策影响': 'other',
+        '求购': 'procurement',
+        '求购 / 寻找资源': 'procurement',
+        '求购信息': 'procurement',
+        '活动与培训': 'other',
+        '资源': 'resource',
+        '资源类重要信息': 'resource',
+        '采购': 'procurement',
+        '其他': 'other',
+      };
+
+      for (final entry in screenshotLabels.entries) {
+        expect(
+          LeadCategory.canonical(entry.key),
+          entry.value,
+          reason: '「${entry.key}」应映射为 ${entry.value}',
+        );
+      }
+    });
+
+    test('matchesFilter keeps remapped dirty leads under canonical category', () {
+      expect(
+        LeadCategory.matchesFilter(
+          filter: 'resource',
+          category: '寻找渠道',
+        ),
+        isTrue,
+      );
+      expect(
+        LeadCategory.matchesFilter(
+          filter: 'recruitment',
+          category: '招聘信息',
+        ),
+        isTrue,
+      );
+      expect(
+        LeadCategory.matchesFilter(
+          filter: 'procurement',
+          category: '求购 / 寻找资源',
+        ),
+        isTrue,
+      );
+      expect(
+        LeadCategory.matchesFilter(
+          filter: 'expert',
+          category: '寻找顾问、老师、专家',
+        ),
+        isTrue,
+      );
+      expect(
+        LeadCategory.matchesFilter(
+          filter: 'other',
+          category: '培训机会',
+        ),
+        isTrue,
+      );
+      expect(
+        LeadCategory.matchesFilter(
+          filter: 'resource',
+          category: '招聘信息',
+        ),
+        isFalse,
+      );
+      expect(
+        LeadCategory.matchesFilter(
+          filter: 'all',
+          category: '培训',
+        ),
+        isTrue,
+      );
+    });
+
+    test('displayLabel never leaks raw dirty Chinese strings', () {
+      expect(LeadCategory.displayLabel('寻找资源'), '资源');
+      expect(LeadCategory.displayLabel('招聘信息'), '招聘');
+      expect(LeadCategory.displayLabel('培训机会'), '其他');
+      expect(LeadCategory.displayLabel('purchase'), '求购');
+      for (final value in LeadCategory.filterValues) {
+        expect(
+          LeadCategory.labels.values,
+          contains(LeadCategory.displayLabel(value)),
+        );
+      }
     });
 
     test('inferFromText picks only the highest-priority class', () {

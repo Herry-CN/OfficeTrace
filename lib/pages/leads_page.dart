@@ -88,7 +88,7 @@ class _LeadsPageState extends State<LeadsPage> {
     }
   }
 
-  /// 下拉只展示固定分类，避免历史脏数据/模型自造类名污染筛选。
+  /// 下拉只展示固定分类，禁止收集 leads 上的原始/脏类名。
   List<String> get _availableCategories => LeadCategory.filterValues;
 
   String get _effectiveCategoryFilter {
@@ -103,10 +103,13 @@ class _LeadsPageState extends State<LeadsPage> {
     return _leads.where((lead) {
       if (_statusFilter == 'pending' && lead.completed) return false;
       if (_statusFilter == 'completed' && !lead.completed) return false;
-      if (categoryFilter != 'all' && lead.category != categoryFilter) {
-        return false;
-      }
-      return true;
+      // 按 canonical 匹配，确保脏标签 remap 后仍能被固定分类筛到。
+      return LeadCategory.matchesFilter(
+        filter: categoryFilter,
+        category: lead.category,
+        title: lead.title,
+        description: lead.description,
+      );
     }).toList();
   }
 
@@ -126,7 +129,7 @@ class _LeadsPageState extends State<LeadsPage> {
                     SelectableText(lead.description),
                     const SizedBox(height: 12),
                     SelectableText(
-                      '分类: ${Lead.categoryLabel(lead.category)}',
+                      '分类: ${LeadCategory.displayLabel(lead.category)}',
                     ),
                     SelectableText(
                       '置信度: ${lead.confidence == null ? '-' : (lead.confidence! * 100).toStringAsFixed(0)}%',
@@ -212,13 +215,14 @@ class _LeadsPageState extends State<LeadsPage> {
                     setState(() => _statusFilter = s.first),
               ),
               DropdownButton<String>(
+                key: const ValueKey('lead-category-filter'),
                 value: _effectiveCategoryFilter,
                 items: [
                   const DropdownMenuItem(value: 'all', child: Text('全部分类')),
                   ..._availableCategories.map(
                     (c) => DropdownMenuItem(
                       value: c,
-                      child: Text(Lead.categoryLabel(c)),
+                      child: Text(LeadCategory.displayLabel(c)),
                     ),
                   ),
                 ],
@@ -255,7 +259,7 @@ class _LeadsPageState extends State<LeadsPage> {
                           title: Text(lead.title),
                           subtitle: Text(
                             [
-                              Lead.categoryLabel(lead.category),
+                              LeadCategory.displayLabel(lead.category),
                               if (conf != null)
                                 '${(conf * 100).toStringAsFixed(0)}%',
                               if (lead.groupName != null) lead.groupName!,
