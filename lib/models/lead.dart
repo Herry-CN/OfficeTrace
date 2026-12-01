@@ -136,39 +136,70 @@ class Lead {
   }
 
   static String categoryLabel(String? category) {
-    // 与 LeadCategory.labels 保持一致；模型层不依赖 services 包。
+    // 与 LeadCategory.labels / 别名表保持一致；模型层不依赖 services 包。
+    // 未知或脏标签一律显示「其他」，禁止把原始中文类名泄漏到 UI。
     if (category == null || category.trim().isEmpty || category == 'irrelevant') {
       return '未分类';
     }
-    switch (category) {
-      case 'recruitment':
-      case '招聘':
-      case '招聘信息':
-        return '招聘';
-      case 'procurement':
-      case '求购':
-        return '求购';
-      case 'resource':
-      case '资源':
-      case '寻找资源':
-      case '供应':
-      case 'supply':
-        return '资源';
-      case 'expert':
-      case '专家':
-      case '咨询':
-      case '寻找顾问':
-        return '专家';
-      case 'other':
-      case '其他':
-        return '其他';
-      default:
-        // 复合/未知：尽量显示「其他」而非原始脏字符串
-        if (category.contains('|') || category.contains('/')) {
-          return '其他';
-        }
-        return '其他';
+    final raw = category.trim();
+    final lower = raw.toLowerCase();
+
+    // 噪声类优先（与 LeadCategory.aliases 对齐）
+    if (raw == '培训' ||
+        raw == '培训机会' ||
+        raw == '活动与培训' ||
+        raw == '政策变化' ||
+        raw == '政策影响' ||
+        raw == '政策与规划' ||
+        raw == '商机' ||
+        raw == '商机 / 资源类重要信息' ||
+        raw == '商机/资源类重要信息' ||
+        lower == 'other' ||
+        raw == '其他' ||
+        lower == 'event') {
+      return '其他';
     }
+
+    if (lower == 'recruitment' ||
+        raw == '招聘' ||
+        raw == '招聘信息' ||
+        raw.contains('招聘') ||
+        raw.contains('诚聘') ||
+        raw.contains('急招')) {
+      return '招聘';
+    }
+    if (lower == 'procurement' ||
+        lower == 'purchase' ||
+        raw == '求购' ||
+        raw == '求购信息' ||
+        raw == '采购' ||
+        raw.contains('求购') ||
+        raw.contains('采购')) {
+      return '求购';
+    }
+    if (lower == 'resource' ||
+        lower == 'supply' ||
+        raw == '资源' ||
+        raw == '寻找资源' ||
+        raw == '供应' ||
+        raw == '资源类重要信息' ||
+        raw.contains('寻找资源') ||
+        raw.contains('寻找渠道') ||
+        raw.contains('寻找合作') ||
+        raw.contains('寻求合作')) {
+      return '资源';
+    }
+    if (lower == 'expert' ||
+        raw == '专家' ||
+        raw == '咨询' ||
+        raw == '寻找顾问' ||
+        raw.contains('寻找顾问') ||
+        raw.contains('寻找专家') ||
+        raw.contains('找顾问') ||
+        raw.contains('找专家')) {
+      return '专家';
+    }
+    return '其他';
   }
 }
 
