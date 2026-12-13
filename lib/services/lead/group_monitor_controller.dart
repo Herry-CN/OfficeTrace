@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../models/chat_session.dart';
+import '../../utils/sqlite_health.dart';
 import '../config_service.dart';
 import '../database_service.dart';
 import '../incremental_decrypt_service.dart';
@@ -424,6 +425,10 @@ class GroupMonitorController extends ChangeNotifier {
             shouldCancel: () => !_syncEnabled || _cancelRound,
           );
         } catch (e) {
+          if (SqliteHealth.isCorruptError(e)) {
+            _reportCorruptAndPause(e);
+            break;
+          }
           _reportSyncFailure('增量解密失败: $e');
           if (!_syncEnabled) break;
           await _waitCooldown();
@@ -500,7 +505,8 @@ class GroupMonitorController extends ChangeNotifier {
       _cooldownTick?.cancel();
       _cooldownTick = null;
       _cooldownEndsAt = null;
-      if (_phase != SyncPhase.error || !_syncEnabled) {
+      // 保留 error，便于损坏暂停后 UI 仍显示失败态（避免被误清成 idle）
+      if (_phase != SyncPhase.error) {
         _phase = SyncPhase.idle;
       }
       notifyListeners();
@@ -624,6 +630,9 @@ class GroupMonitorController extends ChangeNotifier {
     } catch (e) {
       if (e is AiNotConfiguredException) {
         _reportSyncFailure(e.message);
+      } else if (SqliteHealth.isCorruptError(e) ||
+          e.toString().contains('消息数据库已损坏')) {
+        _reportCorruptAndPause(e);
       } else {
         _reportSyncFailure('抓取失败: $e');
       }
@@ -632,6 +641,18 @@ class GroupMonitorController extends ChangeNotifier {
       _cancelCapture = false;
       _captureCurrentName = null;
       notifyListeners();
+    }
+  }
+
+  /// 库损坏时停止自动同步，避免冷却后反复弹窗。
+  void _reportCorruptAndPause(Object error) {
+    final raw = error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+    final message = raw.contains('消息数据库已损坏')
+        ? raw
+        : SqliteHealth.userFacingMessage(dbPath: databaseService.dbPath);
+    _reportSyncFailure(message);
+    if (_syncEnabled) {
+      setSyncEnabled(false);
     }
   }
 
