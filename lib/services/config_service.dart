@@ -3,17 +3,20 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/documents_path_normalizer.dart';
 import 'config_migration.dart';
 
 /// 配置服务 - 用于持久化存储应用配置
 class ConfigService {
   static bool _migrationAttempted = false;
 
-  /// 启动时从旧 EchoTrace 配置迁移（幂等）
+  /// 启动时从旧 EchoTrace 配置迁移（幂等），并纠正误选文档目录。
   Future<int> migrateLegacyConfigIfNeeded() async {
     if (_migrationAttempted) return 0;
     _migrationAttempted = true;
-    return ConfigMigration.migrateFromEchoTraceIfNeeded();
+    final migrated = await ConfigMigration.migrateFromEchoTraceIfNeeded();
+    await ConfigMigration.repairNestedDocumentsPathIfNeeded();
+    return migrated;
   }
 
   static const String _keyDecryptKey = 'decrypt_key';
@@ -132,16 +135,22 @@ class ConfigService {
     return prefs.getString(_keyManualWxid);
   }
 
-  /// 保存自定义文档目录
+  /// 保存自定义文档目录（自动纠正误选到 EchoTrace/账号目录的情况）
   Future<void> saveDocumentsPath(String path) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyDocumentsPath, path);
+    final normalized = DocumentsPathNormalizer.normalizeRoot(path);
+    await prefs.setString(_keyDocumentsPath, normalized);
   }
 
-  /// 获取自定义文档目录
+  /// 获取自定义文档目录。
+  ///
+  /// 返回值会按 [DocumentsPathNormalizer] 纠正翻倍路径，但**不**在此处写回配置；
+  /// 持久化纠正与商机文件迁移由 [ConfigMigration.repairNestedDocumentsPathIfNeeded] 负责。
   Future<String?> getDocumentsPath() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyDocumentsPath);
+    final raw = prefs.getString(_keyDocumentsPath);
+    if (raw == null) return null;
+    return DocumentsPathNormalizer.normalizeRoot(raw);
   }
 
   /// 清除自定义文档目录

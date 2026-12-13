@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import '../utils/documents_path_normalizer.dart';
 import 'config_service.dart';
 
 /// 应用路径服务：统一解析可配置的文档目录
@@ -11,11 +12,12 @@ class AppPathService {
     final config = configService ?? ConfigService();
     final custom = (await config.getDocumentsPath())?.trim();
     if (custom != null && custom.isNotEmpty) {
-      if (_cachedCustomDocumentsPath != custom) {
-        _cachedCustomDocumentsPath = custom;
-        _cachedDocumentsPath = custom;
+      final normalized = DocumentsPathNormalizer.normalizeRoot(custom);
+      if (_cachedCustomDocumentsPath != normalized) {
+        _cachedCustomDocumentsPath = normalized;
+        _cachedDocumentsPath = normalized;
       }
-      return custom;
+      return normalized;
     }
 
     if (_cachedDocumentsPath != null && _cachedCustomDocumentsPath == null) {
@@ -46,8 +48,9 @@ class AppPathService {
       clearCache();
       return;
     }
-    _cachedDocumentsPath = trimmed;
-    _cachedCustomDocumentsPath = trimmed;
+    final normalized = DocumentsPathNormalizer.normalizeRoot(trimmed);
+    _cachedDocumentsPath = normalized;
+    _cachedCustomDocumentsPath = normalized;
   }
 
   static void clearCache() {

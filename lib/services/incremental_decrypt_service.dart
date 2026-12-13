@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../utils/sqlite_health.dart';
 import 'app_path_service.dart';
 import 'config_service.dart';
 import 'database_service.dart';
@@ -195,6 +196,18 @@ class IncrementalDecryptService implements IncrementalDecryptRunner {
           key,
           (_, __) {},
         );
+        final healthy = await SqliteHealth.fileQuickCheckOk(decryptedPath);
+        if (!healthy) {
+          failed++;
+          await logger.error(
+            'IncrementalDecryptService',
+            '解密产物损坏，保留旧副本不替换: ${file.fileName} → $decryptedPath',
+          );
+          try {
+            await File(decryptedPath).delete();
+          } catch (_) {}
+          continue;
+        }
         await _replaceDecryptedFile(file, decryptedPath, goFfi);
         updated++;
         onProgress?.call(i + 1, filesToUpdate.length, file.fileName);
