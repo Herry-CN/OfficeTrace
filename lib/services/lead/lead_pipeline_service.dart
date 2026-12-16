@@ -249,10 +249,7 @@ class LeadPipelineService {
       ),
       (
         label: 'expert',
-        regex: RegExp(
-          r'(找老师|找专家|找顾问|需要顾问|咨询老师|咨询专家|咨询服务)',
-          caseSensitive: false,
-        ),
+        regex: LeadCaptureRules.expertIntent,
         score: 0.85,
       ),
     ];
@@ -492,14 +489,18 @@ class LeadPipelineService {
         category = 'resource';
         // 略低于默认阈值 0.75 时仍可过；弱于招聘/求购，减少闲聊误抓
         confidence = 0.78;
-      } else if (RegExp(r'(找老师|找专家|咨询老师|咨询专家|找顾问|需要顾问)')
-          .hasMatch(content)) {
+      } else if (LeadCaptureRules.expertIntent.hasMatch(content)) {
         title = extractTitleFromContent(
           content,
-          RegExp(r'(找老师|找专家|咨询老师|咨询专家|找顾问|需要顾问)'),
+          LeadCaptureRules.expertIntent,
         );
         category = 'expert';
-        confidence = 0.76;
+        // 结构化扫盲课/培训帖带联系方式时略抬高，确保过默认 0.75 阈值且可对抗 AI 否决。
+        confidence =
+            LeadCaptureRules.strongExpertTrainingIntent.hasMatch(content) &&
+                    LeadCaptureRules.expertContactHint.hasMatch(content)
+                ? 0.82
+                : 0.76;
       }
 
       if (title == null) continue;

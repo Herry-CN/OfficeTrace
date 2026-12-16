@@ -18,7 +18,7 @@ class LeadPromptPack {
 - recruitment：招聘、诚聘、急招、猎头岗位、任职要求
 - procurement：求购、采购、寻购、询价、明确预算的采购需求
 - resource：找资源、找渠道、找合作伙伴、找场地、找服务商、供应对接
-- expert：找顾问、找老师、找专家、咨询服务
+- expert：找顾问、找老师、找专家、找讲师、咨询服务、扫盲课/培训课
 - other：能提取为商机但不属于以上四类时使用''';
 
   static const String defaultClassificationPrompt = '''可选标签只有：
@@ -32,7 +32,7 @@ class LeadPromptPack {
 - 招聘、诚聘、急招、猎头岗位 -> recruitment
 - 求购、采购、寻供应商、明确预算/采购需求 -> procurement
 - 找渠道、找合作方、找资源、找场地、找服务商 -> resource
-- 找顾问、找老师、找专家、找咨询服务 -> expert
+- 找顾问、找老师、找专家、找讲师、找咨询服务、扫盲课/培训课 -> expert
 - 普通聊天、寒暄、会议安排、无明确需求 -> irrelevant
 
 精度优先（减少错抓）：
@@ -42,6 +42,7 @@ class LeadPromptPack {
 
 召回保底（减少漏抓）：
 - 出现「诚聘/急招/求购/找供应商/找渠道/找顾问」等明确动词短语时，不要判 irrelevant
+- 「帮人转发」寻找懂产品/可授课的人，并带扫盲课、培训课、时长、地点或联系人微信时 -> expert（不要因「转发」判 irrelevant）
 - 同时带联系方式或预算/薪资时，优先判为对应商机类
 
 硬性约束：
@@ -50,7 +51,8 @@ class LeadPromptPack {
   static const String defaultExtractionPrompt = '''以下情况只要出现，就应优先提取：
 - 明确招聘、诚聘、急招、猎头岗位
 - 明确求购、采购、寻找供应商、寻找渠道、寻找合作资源
-- 明确寻找顾问、老师、专家、咨询服务
+- 明确寻找顾问、老师、专家、讲师、咨询服务
+- 帮人转发寻找懂产品知识/可授课的人，并给出扫盲课、培训课、时长、地点或联系人微信
 
 以下内容通常不要提取：
 - 普通寒暄、确认收到、表情回复
@@ -92,7 +94,8 @@ class LeadPromptPack {
   }
 
   /// 提示词方案版本：升级时一次性覆盖旧自由类名方案。
-  static const int schemeVersion = 2;
+  /// v3：补扫盲课 / 帮人转发寻讲师召回，避免培训咨询帖被判 irrelevant。
+  static const int schemeVersion = 3;
 
   static Future<LeadPromptPack> load(ConfigService config) async {
     final version = await config.getLeadPromptSchemeVersion();

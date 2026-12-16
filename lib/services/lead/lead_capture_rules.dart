@@ -24,6 +24,31 @@ class LeadCaptureRules {
     r'(诚聘|急招|招聘|猎头|求购|采购|寻购|找供应商|询价|报价)',
   );
 
+  /// 专家 / 顾问 / 讲师 / 培训类求助意图（规则信号与兜底提取共用）。
+  ///
+  /// 覆盖「找老师」等明示动词，以及「扫盲课 / 帮人转发找懂产品的人」这类培训咨询帖。
+  static final RegExp expertIntent = RegExp(
+    r'(找老师|找专家|找顾问|需要顾问|咨询老师|咨询专家|咨询服务|'
+    r'找讲师|需要讲师|请讲师|寻求?(老师|专家|顾问|讲师)|'
+    r'扫盲课|培训课|产品知识扫盲|'
+    r'帮人转发.{0,80}(老战友|老师|顾问|讲师|专家|产品知识|自行联系))',
+    caseSensitive: false,
+  );
+
+  /// 结构化培训 / 扫盲课诉求（配合联系方式可对抗 AI irrelevant）。
+  static final RegExp strongExpertTrainingIntent = RegExp(
+    r'(扫盲课|培训课|产品知识扫盲|找讲师|需要讲师|'
+    r'时长.{0,20}(小时|天).{0,60}(扫盲|培训|课))',
+    caseSensitive: false,
+  );
+
+  /// 联系人线索：微信 / 电话 / 数字号。
+  static final RegExp expertContactHint = RegExp(
+    r'(联系人微信|联系人电话|联系方式|微信\s*[:：]|电话\s*[:：]|'
+    r'手机|自行联系|(微信|电话|联系).{0,12}\d{7,})',
+    caseSensitive: false,
+  );
+
   /// 归一化标题/描述，供精确去重。
   static String normalizeKey(String? raw) {
     if (raw == null) return '';
@@ -161,6 +186,13 @@ class LeadCaptureRules {
     if (strongBusinessIntent.hasMatch(blob)) return true;
     if ((category == 'recruitment' || category == 'procurement') &&
         conf >= 0.85) {
+      return true;
+    }
+    // 扫盲课 / 培训课 + 联系方式：转发寻讲师类帖，勿被「帮人转发」误判压制。
+    if (category == 'expert' &&
+        conf >= 0.75 &&
+        strongExpertTrainingIntent.hasMatch(blob) &&
+        expertContactHint.hasMatch(blob)) {
       return true;
     }
     return false;
