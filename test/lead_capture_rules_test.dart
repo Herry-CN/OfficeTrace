@@ -49,6 +49,39 @@ void main() {
       );
       expect(gated.length, 1);
     });
+
+    test('AI irrelevant keeps structured扫盲课 expert with contact', () {
+      final gated = LeadCaptureRules.gateRuleAgainstAi(
+        aiItems: const [],
+        ruleTodos: [
+          {
+            'title': '帮人转发，有了了解产品知识的老战友可以自行联系',
+            'description':
+                '先做一轮产品知识扫盲，时长：2小时扫盲课；地点：惠州；联系人微信：13651748260',
+            'category': 'expert',
+            'confidence': 0.82,
+          },
+        ],
+        aiLabel: 'irrelevant',
+        aiConfidence: 0.8,
+      );
+      expect(gated.length, 1);
+      expect(gated.first['category'], 'expert');
+    });
+  });
+
+  group('expertIntent', () {
+    test('matches lecturer training forward sample', () {
+      const sample = '''帮人转发，有了了解产品知识的老战友可以自行联系
+背景：做PCB的企业，未来会做华为交换机和服务器的业务，目前提前需要了解这方面的内容，先做一轮产品知识扫盲，内容方向：交换机/服务器发展史与趋势、产品技术及对PCB要求、产品应用
+时长：2小时扫盲课；地点：惠州；联系人微信：13651748260''';
+      expect(LeadCaptureRules.expertIntent.hasMatch(sample), isTrue);
+      expect(
+        LeadCaptureRules.strongExpertTrainingIntent.hasMatch(sample),
+        isTrue,
+      );
+      expect(LeadCaptureRules.expertContactHint.hasMatch(sample), isTrue);
+    });
   });
 
   group('dedup', () {

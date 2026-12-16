@@ -65,6 +65,31 @@ void main() {
       expect(items.first['confidence'], greaterThanOrEqualTo(0.9));
     });
 
+    test('captures lecturer扫盲课 forward as expert lead', () {
+      const sample = '''帮人转发，有了了解产品知识的老战友可以自行联系
+背景：做PCB的企业，未来会做华为交换机和服务器的业务，目前提前需要了解这方面的内容，先做一轮产品知识扫盲，内容方向：交换机/服务器发展史与趋势、产品技术及对PCB要求、产品应用
+时长：2小时扫盲课；地点：惠州；联系人微信：13651748260''';
+      final signals = pipeline.detectBusinessSignals(sample);
+      expect(signals.labels, contains('expert'));
+      expect(signals.isRelevant, isTrue);
+
+      final msgs = pipeline.normalizeBusinessMessages([
+        LeadChatMessage(
+          sender: '冯德刚',
+          content: sample,
+          timestampMs: DateTime(2026, 4, 16, 17, 41).millisecondsSinceEpoch,
+        ),
+      ]);
+      final items = pipeline.fallbackExtractImportantMessages(msgs);
+      expect(items, isNotEmpty);
+      expect(items.first['category'], 'expert');
+      expect(items.first['confidence'], greaterThanOrEqualTo(0.75));
+      expect(
+        items.first['description']?.toString() ?? '',
+        contains('扫盲课'),
+      );
+    });
+
     test('isDuplicateLeadCandidate by title', () {
       final a = {'title': '招聘顾问', 'description': 'abc'};
       final b = {'title': '招聘顾问', 'description': 'xyz'};

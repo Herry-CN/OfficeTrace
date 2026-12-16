@@ -62,6 +62,13 @@ void main() {
         LeadCategory.inferFromText('求购传感器并找渠道', null),
         'procurement',
       );
+      expect(
+        LeadCategory.inferFromText(
+          '帮人转发找懂产品的老战友',
+          '2小时扫盲课，联系人微信：13651748260',
+        ),
+        'expert',
+      );
     });
 
     test('preferWhenMerging keeps one category and prefers segment match', () {

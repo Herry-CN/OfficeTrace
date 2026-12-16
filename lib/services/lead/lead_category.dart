@@ -1,3 +1,5 @@
+import 'lead_capture_rules.dart';
+
 /// 商机分类：每条商机必须且只能落在固定枚举之一。
 ///
 /// 固定值：recruitment / procurement / resource / expert / other
@@ -75,6 +77,12 @@ class LeadCategory {
     '找顾问': 'expert',
     '找专家': 'expert',
     '找老师': 'expert',
+    '找讲师': 'expert',
+    '需要讲师': 'expert',
+    '讲师': 'expert',
+    '扫盲课': 'expert',
+    '培训课': 'expert',
+    '产品知识扫盲': 'expert',
     // other / noise
     'other': other,
     '其他': other,
@@ -173,15 +181,21 @@ class LeadCategory {
       '找顾问',
       '找专家',
       '找老师',
+      '找讲师',
+      '需要讲师',
       '寻找顾问',
       '寻找专家',
       '寻找老师',
       '咨询老师',
       '咨询专家',
       '咨询服务',
+      '扫盲课',
+      '培训课',
+      '产品知识扫盲',
       'expert',
       '顾问',
       '专家',
+      '讲师',
     ])) {
       return 'expert';
     }
@@ -219,10 +233,7 @@ class LeadCategory {
     ).hasMatch(blob)) {
       return 'resource';
     }
-    if (RegExp(
-      r'(找老师|找专家|找顾问|需要顾问|咨询老师|咨询专家|咨询服务)',
-      caseSensitive: false,
-    ).hasMatch(blob)) {
+    if (LeadCaptureRules.expertIntent.hasMatch(blob)) {
       return 'expert';
     }
     return null;
