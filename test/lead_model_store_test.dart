@@ -90,19 +90,51 @@ void main() {
     "category": "招聘信息",
     "createdAt": "$now",
     "updatedAt": "$now"
+  },
+  {
+    "id": "dirty3",
+    "title": "园区培训",
+    "description": "下周有培训机会",
+    "priority": "low",
+    "completed": false,
+    "source": "ai-generated",
+    "category": "培训机会",
+    "createdAt": "$now",
+    "updatedAt": "$now"
+  },
+  {
+    "id": "dirty4",
+    "title": "求购设备",
+    "description": "也在找资源",
+    "priority": "medium",
+    "completed": false,
+    "source": "ai-generated",
+    "category": "求购 / 寻找资源",
+    "createdAt": "$now",
+    "updatedAt": "$now"
   }
 ]
 ''');
       final all = await store.getAll();
+      expect(all, hasLength(4));
       expect(
         all.map((e) => e.category).toSet(),
-        {'resource', 'recruitment'},
+        {'resource', 'recruitment', 'other', 'procurement'},
       );
       final disk = await file.readAsString();
       expect(disk, contains('"category": "resource"'));
       expect(disk, contains('"category": "recruitment"'));
+      expect(disk, contains('"category": "other"'));
+      expect(disk, contains('"category": "procurement"'));
       expect(disk, isNot(contains('"category": "寻找渠道"')));
       expect(disk, isNot(contains('"category": "招聘信息"')));
+      expect(disk, isNot(contains('"category": "培训机会"')));
+      expect(disk, isNot(contains('"category": "求购 / 寻找资源"')));
+      // Records themselves are preserved (not deleted to shrink categories).
+      expect(disk, contains('"title": "寻找渠道合作"'));
+      expect(disk, contains('"title": "诚聘顾问"'));
+      expect(disk, contains('"title": "园区培训"'));
+      expect(disk, contains('"title": "求购设备"'));
     });
 
     test('toggleComplete and delete', () async {

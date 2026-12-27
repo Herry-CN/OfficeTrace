@@ -2,6 +2,9 @@
 ///
 /// 固定值：recruitment / procurement / resource / expert / other
 /// （分类阶段另用 irrelevant 表示无关，不入库。）
+///
+/// UI 中文展示：招聘 / 求购 / 资源 / 专家 / 其他。
+/// 英文别名 `purchase` 归一到 `procurement`（求购）。
 class LeadCategory {
   LeadCategory._();
 
@@ -16,6 +19,7 @@ class LeadCategory {
   ];
 
   /// 下拉与筛选用的完整固定列表（含「其他」）。
+  /// 商机中心下拉必须且只能来自此列表，禁止收集 leads 上的原始类名。
   static const List<String> filterValues = [
     ...defaults,
     other,
@@ -29,7 +33,7 @@ class LeadCategory {
     other: '其他',
   };
 
-  /// 中英文别名 → 固定枚举（含历史脏数据）。
+  /// 中英文别名 → 固定枚举（含历史脏数据 / 截图中出现过的长尾类名）。
   static const Map<String, String> aliases = {
     // recruitment
     'recruitment': 'recruitment',
@@ -39,9 +43,11 @@ class LeadCategory {
     '急招': 'recruitment',
     '猎头': 'recruitment',
     '岗位': 'recruitment',
-    // procurement
+    // procurement / purchase（求购）
     'procurement': 'procurement',
+    'purchase': 'procurement',
     '求购': 'procurement',
+    '求购信息': 'procurement',
     '采购': 'procurement',
     '寻购': 'procurement',
     '询价': 'procurement',
@@ -56,11 +62,13 @@ class LeadCategory {
     '找渠道': 'resource',
     '寻找合作': 'resource',
     '寻找合作伙伴': 'resource',
+    '寻找合作伙伴、渠道、供应商、场地等': 'resource',
     '寻找合作资源': 'resource',
     '寻求合作资源': 'resource',
     '找资源': 'resource',
     '找合作': 'resource',
     '渠道': 'resource',
+    '资源类重要信息': 'resource',
     // expert
     'expert': 'expert',
     '专家': 'expert',
@@ -75,14 +83,19 @@ class LeadCategory {
     '找顾问': 'expert',
     '找专家': 'expert',
     '找老师': 'expert',
-    // other / noise
+    // other / noise（政策、培训、泛商机等）
     'other': other,
     '其他': other,
     'event': other,
+    '培训': other,
+    '培训机会': other,
+    '活动与培训': other,
     '政策变化': other,
     '政策影响': other,
+    '政策与规划': other,
     '商机': other,
     '商机 / 资源类重要信息': other,
+    '商机/资源类重要信息': other,
   };
 
   /// 清洗并映射到固定枚举；空 / irrelevant → null（交给后续推断）。
@@ -93,13 +106,39 @@ class LeadCategory {
     return mapped;
   }
 
+  /// 始终落到 [filterValues] 之一（未知 → other）。
+  static String canonical(String? raw, {String? title, String? description}) {
+    return resolve(
+      itemCategory: raw,
+      title: title,
+      description: description,
+    );
+  }
+
+  /// 筛选用：固定分类是否覆盖该商机（含脏标签 remap 后归属）。
+  static bool matchesFilter({
+    required String filter,
+    String? category,
+    String? title,
+    String? description,
+  }) {
+    if (filter == 'all') return true;
+    if (!filterValues.contains(filter)) return true;
+    return canonical(category, title: title, description: description) ==
+        filter;
+  }
+
   /// 将任意原始分类映射为固定枚举（含 other）；无法识别且非空时返回 null。
   static String? mapAlias(String? raw) {
     final text = (raw ?? '').trim();
     if (text.isEmpty) return null;
     if (text == irrelevant) return irrelevant;
 
-    // 复合类如 procurement|expert、招聘/求购：按优先级取第一个可识别项
+    // 整串精确别名优先（避免「商机 / 资源类重要信息」被拆成 resource）
+    final exact = aliases[text] ?? aliases[text.toLowerCase()];
+    if (exact != null) return exact;
+
+    // 复合类如 procurement|expert、招聘/求购、求购 / 寻找资源：按优先级取第一个可识别项
     final parts = text
         .split(RegExp(r'[|/,，、+]+'))
         .map((p) => p.trim())
@@ -128,7 +167,8 @@ class LeadCategory {
     final lowerHit = aliases[lower];
     if (lowerHit != null) return lowerHit;
 
-    // 英文枚举直接命中
+    // 英文枚举直接命中（含 purchase → procurement）
+    if (lower == 'purchase') return 'procurement';
     if (defaults.contains(lower) || lower == other) return lower;
 
     // 子串启发（覆盖「寻找xxx」等长尾）
@@ -148,6 +188,7 @@ class LeadCategory {
       '寻购',
       '询价',
       'procurement',
+      'purchase',
     ])) {
       return 'procurement';
     }
@@ -166,6 +207,7 @@ class LeadCategory {
       'resource',
       'supply',
       '供应',
+      '资源类',
     ])) {
       return 'resource';
     }
@@ -184,6 +226,14 @@ class LeadCategory {
       '专家',
     ])) {
       return 'expert';
+    }
+    if (_matchesAny(text, const [
+      '培训',
+      '政策',
+      '活动与',
+      '商机',
+    ])) {
+      return other;
     }
     return null;
   }
