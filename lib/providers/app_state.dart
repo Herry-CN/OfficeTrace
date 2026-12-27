@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 import '../services/database_service.dart';
 import '../services/config_service.dart';
+import '../services/config_migration.dart';
 import '../services/app_path_service.dart';
 import '../services/logger_service.dart';
 import '../services/voice_message_service.dart';
@@ -459,11 +460,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 产品名变更后 SharedPreferences 目录会重置，先尝试继承旧 EchoTrace 配置
+      // 产品名变更后 SharedPreferences 目录会重置，先尝试继承旧 EchoTrace 配置；
+      // 同时纠正误选 EchoTrace/账号目录导致的文档路径翻倍。
+      final repaired =
+          await ConfigMigration.repairNestedDocumentsPathIfNeeded();
       final migrated = await configService.migrateLegacyConfigIfNeeded();
-      if (migrated > 0) {
+      if (migrated > 0 || repaired) {
         AppPathService.clearCache();
       }
+      // 即使 documents_path 已正确，也隔离账号目录下残留的 EchoTrace 翻倍树
+      try {
+        final docsRoot = await AppPathService.getDocumentsPath(
+          configService: configService,
+        );
+        final quarantined =
+            await ConfigMigration.quarantineDoubledEchoTraceDirs(docsRoot);
+        if (quarantined > 0) {
+          await logger.info(
+            'AppState',
+            '已隔离 $quarantined 个翻倍 EchoTrace 目录，避免读到损坏消息库',
+          );
+        }
+      } catch (_) {}
 
       final lastLaunchInterrupted =
           await configService.wasLastLaunchInterrupted();
@@ -479,6 +497,9 @@ class AppState extends ChangeNotifier {
       await logger.info('AppState', '应用开始初始化');
       if (migrated > 0) {
         await logger.info('AppState', '已从 EchoTrace 迁移 $migrated 项配置');
+      }
+      if (repaired) {
+        await logger.info('AppState', '已纠正误选的文档缓存目录并迁移 LeadTrace 数据');
       }
 
       // 加载本地缓存的头像

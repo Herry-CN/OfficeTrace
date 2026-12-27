@@ -13,6 +13,7 @@ import '../models/chat_session.dart';
 import 'wechat_wcdb_native.dart';
 import 'logger_service.dart';
 import '../utils/path_utils.dart';
+import '../utils/sqlite_health.dart';
 
 /// 数据库读取模式
 enum DatabaseMode {
@@ -717,17 +718,24 @@ class DatabaseService {
       // 1. 检查当前数据库
       final Database dbForMsg = await _getDbForMessages();
       final String? currentDbPath = _messageDbPath;
-      final tableName = await _getMessageTableName(sessionId, dbForMsg);
-
-      if (tableName != null) {
-        dbInfos.add(
-          await _createDatabaseTableInfo(
-            dbForMsg,
-            tableName,
-            needsClose: false,
-          ),
+      final currentHealthy = await SqliteHealth.quickCheckOk(dbForMsg);
+      if (!currentHealthy) {
+        await logger.warning(
+          'DatabaseService',
+          '当前消息库 quick_check 失败，将尝试其他分片: $currentDbPath',
         );
-        await logger.info('DatabaseService', '当前数据库找到消息表: $tableName');
+      } else {
+        final tableName = await _getMessageTableName(sessionId, dbForMsg);
+        if (tableName != null) {
+          dbInfos.add(
+            await _createDatabaseTableInfo(
+              dbForMsg,
+              tableName,
+              needsClose: false,
+            ),
+          );
+          await logger.info('DatabaseService', '当前数据库找到消息表: $tableName');
+        }
       }
 
       // 2. 搜索所有其他消息数据库
@@ -750,6 +758,14 @@ class DatabaseService {
           );
 
           try {
+            if (!await SqliteHealth.quickCheckOk(tempDb)) {
+              await logger.warning(
+                'DatabaseService',
+                '跳过损坏的消息库: $normalizedDbPath',
+              );
+              await tempDb.close();
+              continue;
+            }
             final foundTableName = await _getMessageTableName(
               sessionId,
               tempDb,
@@ -772,6 +788,14 @@ class DatabaseService {
             }
           } catch (e) {
             await tempDb.close();
+            if (SqliteHealth.isCorruptError(e)) {
+              await logger.warning(
+                'DatabaseService',
+                '消息库损坏已跳过: $normalizedDbPath',
+                e,
+              );
+              continue;
+            }
             rethrow;
           }
         } catch (e) {
@@ -812,6 +836,11 @@ class DatabaseService {
       }
     } catch (e, stackTrace) {
       await logger.error('DatabaseService', '获取消息列表失败', e, stackTrace);
+      if (SqliteHealth.isCorruptError(e)) {
+        throw Exception(
+          SqliteHealth.userFacingMessage(dbPath: _messageDbPath ?? _sessionDbPath),
+        );
+      }
       throw Exception('获取消息列表失败: $e');
     }
   }
@@ -956,14 +985,34 @@ class DatabaseService {
     final heap = _MergeEntryHeap(
       ascending ? _compareMergeEntryAsc : _compareMergeEntryDesc,
     );
+    var corruptSkipped = 0;
     for (final cursor in cursors) {
-      final first = await cursor.next();
-      if (first != null) {
-        heap.add(_MergeEntry(message: first, cursor: cursor));
+      try {
+        final first = await cursor.next();
+        if (first != null) {
+          heap.add(_MergeEntry(message: first, cursor: cursor));
+        }
+      } catch (e) {
+        if (SqliteHealth.isCorruptError(e)) {
+          corruptSkipped++;
+          cursor.markExhausted();
+          await logger.warning(
+            'DatabaseService',
+            '合并消息时跳过损坏库分片',
+            e,
+          );
+          continue;
+        }
+        rethrow;
       }
     }
 
     if (heap.isEmpty) {
+      if (corruptSkipped > 0 && corruptSkipped >= cursors.length) {
+        throw Exception(
+          SqliteHealth.userFacingMessage(dbPath: _messageDbPath ?? _sessionDbPath),
+        );
+      }
       return [];
     }
 
@@ -977,9 +1026,22 @@ class DatabaseService {
       } else {
         messages.add(entry.message);
       }
-      final next = await entry.cursor.next();
-      if (next != null) {
-        heap.add(_MergeEntry(message: next, cursor: entry.cursor));
+      try {
+        final next = await entry.cursor.next();
+        if (next != null) {
+          heap.add(_MergeEntry(message: next, cursor: entry.cursor));
+        }
+      } catch (e) {
+        if (SqliteHealth.isCorruptError(e)) {
+          entry.cursor.markExhausted();
+          await logger.warning(
+            'DatabaseService',
+            '合并消息时跳过损坏库后续批次',
+            e,
+          );
+          continue;
+        }
+        rethrow;
       }
     }
 
@@ -4317,6 +4379,37 @@ class DatabaseService {
       messageDbPath,
       options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
     );
+    if (!await SqliteHealth.quickCheckOk(_messageDb!)) {
+      await logger.warning(
+        'DatabaseService',
+        '主消息库损坏，关闭并改用其他分片: $messageDbPath',
+      );
+      try {
+        await _messageDb!.close();
+      } catch (_) {}
+      _messageDb = null;
+      // 尝试后续分片
+      final all = await _findAllMessageDbs();
+      for (final candidate in all) {
+        if (candidate == messageDbPath) continue;
+        try {
+          final db = await _currentFactory.openDatabase(
+            candidate,
+            options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+          );
+          if (!await SqliteHealth.quickCheckOk(db)) {
+            await db.close();
+            continue;
+          }
+          _messageDbPath = candidate;
+          _messageDb = db;
+          return _messageDb!;
+        } catch (_) {}
+      }
+      throw Exception(
+        SqliteHealth.userFacingMessage(dbPath: messageDbPath),
+      );
+    }
     return _messageDb!;
   }
 
@@ -4500,7 +4593,9 @@ class DatabaseService {
     // 策略1: 从 EchoTrace 目录提取（解密后的路径）
     // 例如: Documents/EchoTrace/wxid_xxx_8602/session.db -> wxid_xxx
     //      Documents/EchoTrace/123/session.db -> 123
-    final echoTraceIdx = parts.lastIndexWhere((p) => p == 'EchoTrace');
+    // 使用首次出现的 EchoTrace，避免翻倍路径
+    // Documents/EchoTrace/Acct/EchoTrace/Acct/... 误解析到内层损坏副本。
+    final echoTraceIdx = parts.indexWhere((p) => p == 'EchoTrace');
     if (echoTraceIdx != -1 && echoTraceIdx + 1 < parts.length) {
       return _cleanAccountDirName(parts[echoTraceIdx + 1]);
     }
@@ -4527,7 +4622,8 @@ class DatabaseService {
     final parts = path.split(Platform.pathSeparator);
 
     // 策略1: 如果路径包含 EchoTrace，查找 EchoTrace 下的账号目录
-    final echoTraceIdx = parts.lastIndexWhere((p) => p == 'EchoTrace');
+    // 取最浅层 EchoTrace，避免翻倍目录指向内层损坏库。
+    final echoTraceIdx = parts.indexWhere((p) => p == 'EchoTrace');
     if (echoTraceIdx != -1 && echoTraceIdx + 1 < parts.length) {
       final accountDirPath = parts
           .sublist(0, echoTraceIdx + 2)
@@ -5165,7 +5261,7 @@ class DatabaseService {
       // 获取所有唯一的数据库路径（去重）
       final uniquePaths = allMessageDbPaths.toSet().toList();
 
-      // 打开所有消息数据库
+      // 打开所有消息数据库（跳过 quick_check 失败的损坏副本）
       for (int i = 0; i < uniquePaths.length; i++) {
         final dbPath = uniquePaths[i];
         try {
@@ -5174,6 +5270,16 @@ class DatabaseService {
             normalizedDbPath,
             options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
           );
+          if (!await SqliteHealth.quickCheckOk(db)) {
+            await logger.warning(
+              'DatabaseService',
+              '缓存阶段跳过损坏消息库: $normalizedDbPath',
+            );
+            try {
+              await db.close();
+            } catch (_) {}
+            continue;
+          }
           _cachedMessageDbs[normalizedDbPath] = db;
         } catch (e) {
           // 忽略打开失败的数据库
@@ -6534,22 +6640,36 @@ class _BatchMessageCursor {
     required this.fetchBatch,
   });
 
+  void markExhausted() {
+    _exhausted = true;
+    _buffer = const [];
+    _bufferIndex = 0;
+  }
+
   Future<Message?> next() async {
     if (_exhausted) return null;
     if (_bufferIndex >= _buffer.length) {
-      final batch = await fetchBatch(batchSize, _cursor);
-      if (batch.isEmpty) {
-        _exhausted = true;
-        return null;
+      try {
+        final batch = await fetchBatch(batchSize, _cursor);
+        if (batch.isEmpty) {
+          _exhausted = true;
+          return null;
+        }
+        _buffer = batch;
+        _bufferIndex = 0;
+        final last = batch.last;
+        _cursor = _MessageCursor(
+          sortSeq: schema.hasSortSeq ? last.sortSeq : null,
+          createTime: schema.hasCreateTime ? last.createTime : null,
+          localId: last.localId,
+        );
+      } catch (e) {
+        if (SqliteHealth.isCorruptError(e)) {
+          markExhausted();
+          rethrow;
+        }
+        rethrow;
       }
-      _buffer = batch;
-      _bufferIndex = 0;
-      final last = batch.last;
-      _cursor = _MessageCursor(
-        sortSeq: schema.hasSortSeq ? last.sortSeq : null,
-        createTime: schema.hasCreateTime ? last.createTime : null,
-        localId: last.localId,
-      );
     }
     final msg = _buffer[_bufferIndex];
     _bufferIndex += 1;

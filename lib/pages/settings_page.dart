@@ -1400,7 +1400,8 @@ class _SettingsPageState extends State<SettingsPage>
             _buildInputSection(
               context,
               title: '文档缓存目录',
-              subtitle: '留空使用默认文档目录（用于 LeadTrace 缓存）',
+              subtitle:
+                  '留空使用默认文档目录。请选择 Documents 根目录，不要选 EchoTrace 或账号文件夹，否则解密路径会翻倍并易损坏。',
               child: Column(
                 children: [
                   TextFormField(

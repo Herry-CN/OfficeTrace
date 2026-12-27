@@ -64,6 +64,27 @@ class _ThrowingCapture extends LeadCaptureService {
     throw Exception('模型无响应');
   }
 }
+
+class _CorruptCapture extends LeadCaptureService {
+  _CorruptCapture({required super.aiClient, required super.store});
+
+  @override
+  Future<CaptureGroupsResult> captureGroups({
+    required DatabaseService database,
+    required List<ChatSession> groups,
+    int? analysisHours,
+    double? confidenceThreshold,
+    int messageLimit = 80,
+    bool forceAll = false,
+    void Function(int done, int total, String currentName)? onProgress,
+    bool Function()? shouldCancel,
+  }) async {
+    throw Exception(
+      'SqfliteFfiException(sqlite_error: 11, , SqliteException(11): '
+      'database disk image is malformed',
+    );
+  }
+}
 class _CountingCapture extends LeadCaptureService {
   _CountingCapture({required super.aiClient, required super.store});
 
@@ -410,5 +431,38 @@ void main() {
 
     c.setSyncEnabled(false);
     await Future<void>.delayed(const Duration(milliseconds: 400));
+  });
+
+  test('sqlite corrupt during capture pauses auto sync', () async {
+    final decrypt = _ScriptedDecrypt([
+      const IncrementalDecryptResult(
+        scannedCount: 2,
+        needsUpdateCount: 1,
+        updatedCount: 1,
+        failedCount: 0,
+      ),
+    ]);
+    final ai = _FakeAi();
+    final store = LeadStore(filePathOverride: 'unused-pipeline-corrupt.json');
+    final c = GroupMonitorController(
+      databaseService: _FakeDb([_g('1@chatroom')]),
+      aiClient: ai,
+      store: store,
+      captureService: _CorruptCapture(aiClient: ai, store: store),
+      decryptService: decrypt,
+    );
+
+    await c.ensureBootstrapped();
+    c.setSelected({'1@chatroom'});
+    await c.setCooldownSeconds(15);
+    c.setSyncEnabled(true);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+
+    expect(c.syncEnabled, isFalse);
+    expect(c.syncFailureAlert, contains('损坏'));
+    expect(c.syncFailureAlert, contains('暂停'));
+    expect(c.phase, SyncPhase.error);
+
+    await Future<void>.delayed(const Duration(milliseconds: 200));
   });
 }
