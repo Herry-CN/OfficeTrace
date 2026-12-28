@@ -9,6 +9,7 @@ import '../providers/app_state.dart';
 import '../services/lead/auto_sync_pipeline_logic.dart';
 import '../services/lead/group_monitor_controller.dart';
 import '../services/lead/monitor_group_selection.dart';
+import '../widgets/database_sync_gate.dart';
 import '../widgets/decrypt_required_gate.dart';
 import '../widgets/lead_prompt_editor.dart';
 import '../widgets/persisted_number_field.dart';
@@ -92,13 +93,16 @@ class _GroupMonitorPageState extends State<GroupMonitorPage> {
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
-    if (!appState.databaseService.isConnected) {
-      return const DecryptRequiredGate(
+    return DatabaseSyncGate(
+      gate: const DecryptRequiredGate(
         title: '需要先连接数据库',
         message: '群监控需要读取本地微信消息。请先完成解密或实时连接。',
-      );
-    }
+      ),
+      child: _buildContent(appState),
+    );
+  }
 
+  Widget _buildContent(AppState appState) {
     return ListenableBuilder(
       listenable: appState.groupMonitor,
       builder: (context, _) {
@@ -325,7 +329,8 @@ class _GroupMonitorPageState extends State<GroupMonitorPage> {
                                   ),
                                   IconButton(
                                     tooltip: '刷新群列表',
-                                    onPressed: c.loadingGroups
+                                    onPressed: c.loadingGroups ||
+                                            !appState.databaseService.isConnected
                                         ? null
                                         : c.refreshGroups,
                                     icon: const Icon(Icons.refresh),

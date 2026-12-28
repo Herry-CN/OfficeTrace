@@ -62,6 +62,7 @@ class GroupMonitorController extends ChangeNotifier {
   bool _syncEnabled = false;
   bool _cancelRound = false;
   bool _loopActive = false;
+  bool _syncingDatabase = false;
   bool _capturing = false;
   bool _cancelCapture = false;
   SyncPhase _phase = SyncPhase.idle;
@@ -92,6 +93,11 @@ class GroupMonitorController extends ChangeNotifier {
   /// 兼容旧测试/命名：同步循环总开关。
   bool get monitoring => _syncEnabled;
   SyncPhase get phase => _phase;
+
+  /// 本轮增量解密或重连正在进行，数据库此时可能被临时关闭。
+  ///
+  /// 只在本轮开始时数据库已连接的情况下为 true；重连失败后立即为 false。
+  bool get isSyncingDatabase => _syncingDatabase;
   bool get capturing => _capturing;
   int get cooldownSeconds => _cooldownSeconds;
   int get intervalSeconds => _cooldownSeconds;
@@ -403,6 +409,7 @@ class GroupMonitorController extends ChangeNotifier {
         var didCapture = false;
 
         _phase = SyncPhase.decrypting;
+        _syncingDatabase = databaseService.isConnected;
         _status = '增量解密中…';
         notifyListeners();
         pushEvent('${_ts()} · 开始增量解密');
@@ -416,6 +423,10 @@ class GroupMonitorController extends ChangeNotifier {
               if (reconnect != null) {
                 await reconnect();
               }
+              if (!databaseService.isConnected) {
+                _syncingDatabase = false;
+              }
+              notifyListeners();
             },
             onStatus: (s) {
               if (!_syncEnabled) return;
@@ -425,6 +436,8 @@ class GroupMonitorController extends ChangeNotifier {
             shouldCancel: () => !_syncEnabled || _cancelRound,
           );
         } catch (e) {
+          _syncingDatabase = false;
+          notifyListeners();
           if (SqliteHealth.isCorruptError(e)) {
             _reportCorruptAndPause(e);
             break;
@@ -434,6 +447,8 @@ class GroupMonitorController extends ChangeNotifier {
           await _waitCooldown();
           continue;
         }
+        _syncingDatabase = false;
+        notifyListeners();
 
         if (!_syncEnabled) break;
 

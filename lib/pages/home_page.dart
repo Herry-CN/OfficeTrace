@@ -18,6 +18,7 @@ import 'group_monitor_page.dart';
 import 'chat_timeline_page.dart';
 import 'leads_page.dart';
 import '../widgets/decrypt_required_gate.dart';
+import '../widgets/database_sync_gate.dart';
 
 /// 应用主页面，包含侧边栏和内容区域
 class HomePage extends StatefulWidget {
@@ -151,13 +152,15 @@ class _HomePageState extends State<HomePage> {
                       } else if (appState.currentPage == 'export') {
                         currentPage = const ChatExportPage();
                       } else if (appState.currentPage == 'chat') {
-                        currentPage = appState.databaseService.isConnected
-                            ? const ChatPage()
-                            : const DecryptRequiredGate(
-                                title: '需要先完成解密',
-                                message:
-                                    '聊天浏览依赖本地微信数据库。请先在「数据管理」完成解密或连接实时数据库。',
-                              );
+                        currentPage = const DatabaseSyncGate(
+                          blockInputWhileSyncing: true,
+                          gate: DecryptRequiredGate(
+                            title: '需要先完成解密',
+                            message:
+                                '聊天浏览依赖本地微信数据库。请先在「数据管理」完成解密或连接实时数据库。',
+                          ),
+                          child: ChatPage(),
+                        );
                       } else {
                         // 已下线的「群聊分析」「数据分析」等旧路由回落到欢迎页
                         currentPage = const WelcomePage();

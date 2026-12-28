@@ -248,6 +248,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     final appState = context.read<AppState>();
     if (!appState.isConfigured) return;
     if (appState.databaseService.isConnected || appState.isLoading) return;
+    if (appState.groupMonitor.isSyncingDatabase) return;
     if (_isAutoConnecting) return;
 
     setState(() {
@@ -2727,11 +2728,12 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
     final hasError = appState.errorMessage != null;
-    final isConnecting =
-        appState.isLoading ||
-        _isAutoConnecting ||
-        (!appState.databaseService.isConnected && !hasError);
-    final showErrorOverlay =
+    final isSyncing = appState.groupMonitor.isSyncingDatabase;
+    final isConnecting = !isSyncing &&
+        (appState.isLoading ||
+            _isAutoConnecting ||
+            (!appState.databaseService.isConnected && !hasError));
+    final showErrorOverlay = !isSyncing &&
         !appState.isLoading &&
         !appState.databaseService.isConnected &&
         hasError;
@@ -2860,7 +2862,8 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                   Expanded(
                     child: Consumer<AppState>(
                       builder: (context, appState, child) {
-                        if (!appState.databaseService.isConnected) {
+                        if (!appState.databaseService.isConnected &&
+                            !appState.groupMonitor.isSyncingDatabase) {
                           return Center(
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,

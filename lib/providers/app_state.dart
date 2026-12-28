@@ -42,11 +42,18 @@ class ImageFileInfo {
 
 /// 应用状态管理
 class AppState extends ChangeNotifier {
-  final DatabaseService databaseService = DatabaseService();
+  /// [databaseService] 与 [groupMonitor] 仅供测试注入。
+  AppState({DatabaseService? databaseService, GroupMonitorController? groupMonitor})
+      : databaseService = databaseService ?? DatabaseService(),
+        _injectedGroupMonitor = groupMonitor;
+
+  final DatabaseService databaseService;
+  final GroupMonitorController? _injectedGroupMonitor;
   final ConfigService configService = ConfigService();
   late final VoiceMessageService voiceService =
       VoiceMessageService(databaseService);
-  late final GroupMonitorController groupMonitor = GroupMonitorController(
+  late final GroupMonitorController groupMonitor =
+      _injectedGroupMonitor ?? GroupMonitorController(
     databaseService: databaseService,
     configService: configService,
     eventLog: MonitorEventLog(),
