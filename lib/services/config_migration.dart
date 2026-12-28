@@ -44,9 +44,16 @@ class ConfigMigration {
     return true;
   }
 
-  /// 隔离 `Documents/EchoTrace/<账号>/EchoTrace` 翻倍目录，避免读库扫到损坏副本。
+  /// 隔离目录的根，与 `EchoTrace` 同级，避免被当作账号数据读取。
+  static const String quarantineRootName = 'EchoTrace_quarantine';
+
+  static String quarantineRoot(String documentsRoot) =>
+      p.join(documentsRoot, quarantineRootName);
+
+  /// 把 `Documents/EchoTrace/<账号>/EchoTrace` 翻倍目录移到
+  /// `Documents/EchoTrace_quarantine/` 下，避免读库扫到损坏副本。
   ///
-  /// 返回成功改名的目录数量。
+  /// 返回成功移动的目录数量。
   static Future<int> quarantineDoubledEchoTraceDirs(String documentsRoot) async {
     final echo = Directory(p.join(documentsRoot, 'EchoTrace'));
     if (!await echo.exists()) return 0;
@@ -62,14 +69,14 @@ class ConfigMigration {
       }
       final doubled = Directory(p.join(entity.path, 'EchoTrace'));
       if (!await doubled.exists()) continue;
-      final dest = Directory(
-        p.join(
-          entity.path,
-          'EchoTrace_quarantine_doubled_${DateTime.now().millisecondsSinceEpoch}',
-        ),
+      final dest = p.join(
+        quarantineRoot(documentsRoot),
+        'EchoTrace_quarantine_doubled_${accountName}_'
+            '${DateTime.now().millisecondsSinceEpoch}',
       );
       try {
-        await doubled.rename(dest.path);
+        await Directory(quarantineRoot(documentsRoot)).create(recursive: true);
+        await doubled.rename(dest);
         count++;
       } catch (_) {
         // 占用中则跳过，下次启动再试

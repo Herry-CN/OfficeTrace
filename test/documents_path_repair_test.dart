@@ -117,7 +117,7 @@ void main() {
     expect(await File(healthyPath).length(), beforeLen);
   });
 
-  test('quarantineDoubledEchoTraceDirs renames nested EchoTrace', () async {
+  test('quarantineDoubledEchoTraceDirs moves nested EchoTrace outside', () async {
     final account = Directory(p.join(temp.path, 'EchoTrace', 'LyraHerry'));
     final doubled = Directory(p.join(account.path, 'EchoTrace', 'LyraHerry'));
     await doubled.create(recursive: true);
@@ -126,12 +126,20 @@ void main() {
     final n = await ConfigMigration.quarantineDoubledEchoTraceDirs(temp.path);
     expect(n, 1);
     expect(await Directory(p.join(account.path, 'EchoTrace')).exists(), isFalse);
-    final leftovers = account
+    expect(account.listSync(), isEmpty);
+
+    final quarantined = Directory(ConfigMigration.quarantineRoot(temp.path))
         .listSync()
         .whereType<Directory>()
-        .where((d) => p.basename(d.path).startsWith('EchoTrace_quarantine'))
         .toList();
-    expect(leftovers, isNotEmpty);
+    expect(quarantined, hasLength(1));
+    final moved = quarantined.single.path;
+    expect(p.isWithin(p.join(temp.path, 'EchoTrace'), moved), isFalse);
+    expect(p.basename(moved), startsWith('EchoTrace_quarantine_doubled_LyraHerry_'));
+    expect(
+      await File(p.join(moved, 'LyraHerry', 'message_0.db')).readAsBytes(),
+      [1, 2, 3],
+    );
   });
 
   test('repair is no-op for healthy documents path', () async {
