@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 Future<bool?> showPrivacyAgreementDialog(BuildContext context) {
   return showGeneralDialog<bool>(
@@ -36,6 +37,22 @@ class _PrivacyDialogContent extends StatefulWidget {
 
 class _PrivacyDialogContentState extends State<_PrivacyDialogContent> {
   final ScrollController _scrollController = ScrollController();
+  String _version = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final packageInfo = await PackageInfo.fromPlatform();
+    if (mounted) {
+      setState(() {
+        _version = 'v${packageInfo.version}';
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -207,7 +224,10 @@ class _PrivacyDialogContentState extends State<_PrivacyDialogContent> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'v1.0.0 • Updated ${DateTime.now().year}',
+                          [
+                            if (_version.isNotEmpty) _version,
+                            'Updated ${DateTime.now().year}',
+                          ].join(' • '),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colorScheme.outline,
                           ),

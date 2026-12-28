@@ -13,6 +13,7 @@ import '../services/voice_message_service.dart';
 import '../services/bulk_worker_pool.dart';
 import '../services/lead/group_monitor_controller.dart';
 import '../services/lead/monitor_event_log.dart';
+import '../utils/decrypted_db_locator.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,11 +42,18 @@ class ImageFileInfo {
 
 /// 应用状态管理
 class AppState extends ChangeNotifier {
-  final DatabaseService databaseService = DatabaseService();
+  /// [databaseService] 与 [groupMonitor] 仅供测试注入。
+  AppState({DatabaseService? databaseService, GroupMonitorController? groupMonitor})
+      : databaseService = databaseService ?? DatabaseService(),
+        _injectedGroupMonitor = groupMonitor;
+
+  final DatabaseService databaseService;
+  final GroupMonitorController? _injectedGroupMonitor;
   final ConfigService configService = ConfigService();
   late final VoiceMessageService voiceService =
       VoiceMessageService(databaseService);
-  late final GroupMonitorController groupMonitor = GroupMonitorController(
+  late final GroupMonitorController groupMonitor =
+      _injectedGroupMonitor ?? GroupMonitorController(
     databaseService: databaseService,
     configService: configService,
     eventLog: MonitorEventLog(),
@@ -880,7 +888,8 @@ class AppState extends ChangeNotifier {
       }
 
       var accountDirs = await echoTraceDir.list().where((entity) {
-        return entity is Directory;
+        return entity is Directory &&
+            !DecryptedDbLocator.isExcludedDirName(p.basename(entity.path));
       }).toList();
 
       final manualWxid = await configService.getManualWxid();
@@ -932,8 +941,8 @@ class AppState extends ChangeNotifier {
 
         await logger.info('AppState', '检查账号目录: ${accountDir.path}');
 
-        // 获取目录下所有 .db 文件（递归）
-        final dbFiles = await _findAllDbFilesRecursively(accountDir);
+        // 只取账号目录根下的 .db 文件，session.db 优先
+        final dbFiles = await DecryptedDbLocator.listAccountDbFiles(accountDir);
         if (dbFiles.isNotEmpty) {
           final sample = dbFiles
               .take(5)

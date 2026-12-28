@@ -1,7 +1,7 @@
 name: leadtrace
 description: "LeadTrace — 本地微信解密底座上的群聊商机智能抓取工具。"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: ^3.9.2
