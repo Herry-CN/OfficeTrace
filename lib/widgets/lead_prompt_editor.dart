@@ -157,6 +157,11 @@ class _LeadPromptEditorState extends State<LeadPromptEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('分类与提示词在「设置 → 商机 AI 配置」和「群监控」之间同步。留空保存会恢复内置默认。', style: hint),
+        const SizedBox(height: 8),
+        Text(
+          '模型分类和提取只应输出招聘、求购、资源、专家四类，不应输出 other。「其他」只用于历史记录和未能归类的已入库商机。规则关键词不能在本页修改。',
+          style: hint,
+        ),
         const SizedBox(height: 12),
         TextFormField(
           key: const ValueKey('lead-prompt-categories'),

@@ -114,40 +114,69 @@ class _LeadsPageState extends State<LeadsPage> {
   }
 
   Future<void> _showDetail(Lead lead) async {
+    var selected = LeadCategory.canonical(
+      lead.category,
+      title: lead.title,
+      description: lead.description,
+    );
     await showDialog<void>(
       context: context,
       builder: (ctx) {
-        return AlertDialog(
-          title: SelectableText(lead.title),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: SelectionArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SelectableText(lead.description),
-                    const SizedBox(height: 12),
-                    SelectableText(
-                      '分类: ${LeadCategory.displayLabel(lead.category)}',
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: SelectableText(lead.title),
+              content: SizedBox(
+                width: 480,
+                child: SingleChildScrollView(
+                  child: SelectionArea(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SelectableText(lead.description),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          key: const ValueKey('lead-detail-category'),
+                          value: selected,
+                          decoration: const InputDecoration(
+                            labelText: '分类',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          items: [
+                            for (final value in LeadCategory.filterValues)
+                              DropdownMenuItem(
+                                value: value,
+                                child: Text(LeadCategory.displayLabel(value)),
+                              ),
+                          ],
+                          onChanged: (value) async {
+                            if (value == null || value == selected) return;
+                            await _store.update(lead.id, {'category': value});
+                            setDialogState(() => selected = value);
+                            await _refreshLeads(silent: true);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          '置信度: ${lead.confidence == null ? '-' : (lead.confidence! * 100).toStringAsFixed(0)}%',
+                        ),
+                        SelectableText('群: ${lead.groupName ?? '-'}'),
+                        SelectableText('发送者: ${lead.sender ?? '-'}'),
+                        SelectableText('时间: ${lead.messageTime ?? '-'}'),
+                      ],
                     ),
-                    SelectableText(
-                      '置信度: ${lead.confidence == null ? '-' : (lead.confidence! * 100).toStringAsFixed(0)}%',
-                    ),
-                    SelectableText('群: ${lead.groupName ?? '-'}'),
-                    SelectableText('发送者: ${lead.sender ?? '-'}'),
-                    SelectableText('时间: ${lead.messageTime ?? '-'}'),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('关闭'),
-            ),
-          ],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('关闭'),
+                ),
+              ],
+            );
+          },
         );
       },
     );

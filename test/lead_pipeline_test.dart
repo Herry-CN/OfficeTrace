@@ -65,6 +65,44 @@ void main() {
       expect(items.first['confidence'], greaterThanOrEqualTo(0.9));
     });
 
+    test('fallback ignores news, welcome text, ads, and weak cards', () {
+      List<Map<String, dynamic>> extract(String content) {
+        return pipeline.fallbackExtractImportantMessages(
+          pipeline.normalizeBusinessMessages([
+            LeadChatMessage(
+              sender: 'A',
+              content: content,
+              timestampMs:
+                  DateTime(2026, 12, 31, 10).millisecondsSinceEpoch,
+            ),
+          ]),
+        );
+      }
+
+      expect(extract('绿证最新月报来了，采购要看发电年份'), isEmpty);
+      expect(extract('欢迎加入，他曾在采购岗位工作'), isEmpty);
+      expect(extract('向你推荐国内顶尖质量专家老师'), isEmpty);
+      expect(extract('[图文] 招聘会本周开幕'), isEmpty);
+      expect(extract('现货出货，欢迎询盘'), isEmpty);
+      expect(extract('寻求讲师，项目需要扫盲课'), isNotEmpty);
+      expect(extract('计划采购光伏板、请报价'), isNotEmpty);
+    });
+
+    test('detectBusinessSignals ignores standalone 采购 and course ads', () {
+      expect(
+        pipeline.detectBusinessSignals('绿证最新月报来了，采购要看发电年份').labels,
+        isEmpty,
+      );
+      expect(
+        pipeline.detectBusinessSignals('欢迎咨询了解详情，课程预售中').labels,
+        isEmpty,
+      );
+      expect(
+        pipeline.detectBusinessSignals('寻求讲师做精益辅导').labels,
+        contains('expert'),
+      );
+    });
+
     test('isDuplicateLeadCandidate by title', () {
       final a = {'title': '招聘顾问', 'description': 'abc'};
       final b = {'title': '招聘顾问', 'description': 'xyz'};

@@ -40,6 +40,10 @@ class AiClientService {
   String classificationPrompt = LeadPromptPack.defaultClassificationPrompt;
   String extractionPrompt = LeadPromptPack.defaultExtractionPrompt;
 
+  /// OpenAI 兼容与 Ollama 共用：要求模型只返回 JSON。
+  static const String jsonOnlySystemPrompt =
+      '你是一个智能助手，帮助用户从微信群聊中抓取商务商机。请只返回合法 JSON，不要附加解释。';
+
   static const String defaultTodoPromptCategories = LeadPromptPack.defaultCategories;
 
   String get _openaiBase {
@@ -324,6 +328,7 @@ class AiClientService {
     List<Map<String, String>> context = const [],
   }) async {
     final messages = [
+      {'role': 'system', 'content': jsonOnlySystemPrompt},
       ...context.map((c) => {'role': c['role'] ?? 'user', 'content': c['content'] ?? ''}),
       {'role': 'user', 'content': message},
     ];
@@ -369,8 +374,7 @@ class AiClientService {
     final messages = [
       {
         'role': 'system',
-        'content':
-            '你是一个智能助手，帮助用户从微信群聊中抓取商务商机。请只返回合法 JSON，不要附加解释。',
+        'content': jsonOnlySystemPrompt,
       },
       ...context.map((c) => {'role': c['role'] ?? 'user', 'content': c['content'] ?? ''}),
       {'role': 'user', 'content': message},
@@ -523,7 +527,7 @@ ${previousSummary.isEmpty ? '无' : previousSummary}
 {
   "label": "使用上面声明的标签；无关内容用 irrelevant",
   "confidence": 0.0,
-  "shouldExtract": true,
+  "shouldExtract": false,
   "summary": "一句话概括片段内容"
 }
 
@@ -538,9 +542,9 @@ $chatContent''';
   }) {
     final categoriesText = effectiveCategories();
     final rules = effectiveExtractionPrompt();
-    return '''请分析以下聊天内容，提取其中的“商机 / 资源类重要信息”。
+    return '''请分析以下聊天内容，提取其中值得跟进的商务商机。
 
-这里的目标信息主要包括但不限于：
+这里的目标信息主要包括：
 $categoriesText
 
 $rules
@@ -564,7 +568,7 @@ ${segmentLabel.isEmpty ? '未提供' : segmentLabel}
       "dueDate": null,
       "sender": "发送者",
       "messageTime": "2026/4/4 18:58:37",
-      "category": "recruitment|procurement|resource|expert|other",
+      "category": "recruitment",
       "confidence": 0.0
     }
   ]

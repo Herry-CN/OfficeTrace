@@ -255,12 +255,24 @@ class LeadCategory {
   /// 从标题/描述推断唯一分类（按优先级只取一类）。
   static String? inferFromText(String? title, String? description) {
     final blob = '${title ?? ''}\n${description ?? ''}';
-    if (RegExp(r'(招聘|诚聘|急招|猎头|岗位|任职要求|JD|薪资|简历)', caseSensitive: false)
-        .hasMatch(blob)) {
+    if (RegExp(r'(供货|现货|出货)').hasMatch(blob) &&
+        !RegExp(r'(求购|寻购|找供应商|询价|请报价)').hasMatch(blob)) {
+      return null;
+    }
+    if (RegExp(r'(向你推荐|课程|预售|报名)').hasMatch(blob) &&
+        !RegExp(r'(找老师|找讲师|寻求讲师|寻求老师|找顾问|需要顾问)').hasMatch(blob)) {
+      return null;
+    }
+    if (RegExp(r'(诚聘|急招|猎头|岗位职责|任职要求|JD|薪资|简历)', caseSensitive: false)
+            .hasMatch(blob) ||
+        (RegExp(r'招聘').hasMatch(blob) &&
+            RegExp(r'(岗位职责|任职要求|薪资|简历|JD|联系)').hasMatch(blob))) {
       return 'recruitment';
     }
-    if (RegExp(r'(求购|采购|寻购|找供应商|询价|报价|预算)', caseSensitive: false)
-        .hasMatch(blob)) {
+    if (RegExp(r'(求购|寻购|找供应商|询价|请报价|要报价)', caseSensitive: false)
+            .hasMatch(blob) ||
+        (RegExp(r'采购').hasMatch(blob) &&
+            RegExp(r'(报价|询价|预算|找供应商|有做|哪家)').hasMatch(blob))) {
       return 'procurement';
     }
     if (RegExp(
@@ -270,7 +282,7 @@ class LeadCategory {
       return 'resource';
     }
     if (RegExp(
-      r'(找老师|找专家|找顾问|需要顾问|咨询老师|咨询专家|咨询服务)',
+      r'(找老师|找专家|找顾问|需要顾问|咨询老师|咨询专家|找讲师|寻求讲师|寻求老师|扫盲)',
       caseSensitive: false,
     ).hasMatch(blob)) {
       return 'expert';
