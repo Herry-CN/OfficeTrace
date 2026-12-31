@@ -170,6 +170,33 @@ void main() {
       );
     });
 
+    test('inferFromText keeps procurement, resource, and expert apart', () {
+      expect(
+        LeadCategory.inferFromText('计划采购光伏板、请报价', null),
+        'procurement',
+      );
+      expect(
+        LeadCategory.inferFromText('找渠道对接华南经销', null),
+        'resource',
+      );
+      expect(
+        LeadCategory.inferFromText('寻求讲师做项目辅导', null),
+        'expert',
+      );
+      expect(
+        LeadCategory.inferFromText('绿证最新月报来了，采购要看发电年份', null),
+        isNull,
+      );
+      expect(
+        LeadCategory.inferFromText('向你推荐国内顶尖质量专家老师', null),
+        isNull,
+      );
+      expect(
+        LeadCategory.inferFromText('现货出货，欢迎询盘', null),
+        isNull,
+      );
+    });
+
     test('preferWhenMerging keeps one category and prefers segment match', () {
       expect(
         LeadCategory.preferWhenMerging(

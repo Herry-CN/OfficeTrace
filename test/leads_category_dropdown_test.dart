@@ -237,4 +237,14 @@ void main() {
     expect(Lead.categoryLabel('招聘信息'), '招聘');
     expect(Lead.categoryLabel('培训机会'), '其他');
   });
+
+  test('store update can recategorize a lead among the five stored values', () async {
+    await writeDirtyLeads();
+    final all = await store.getAll();
+    final lead = all.firstWhere((e) => e.title == '寻找渠道合作');
+    final updated = await store.update(lead.id, {'category': 'procurement'});
+    expect(updated.category, 'procurement');
+    final other = await store.update(lead.id, {'category': 'other'});
+    expect(other.category, 'other');
+  });
 }

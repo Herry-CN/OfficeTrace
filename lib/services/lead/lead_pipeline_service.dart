@@ -150,7 +150,17 @@ class LeadPipelineService {
       final confidence = todo['confidence'] is num
           ? (todo['confidence'] as num).toDouble()
           : 0.8;
-      return confidence >= threshold;
+      if (confidence < threshold) return false;
+      final title = todo['title']?.toString() ?? '';
+      final description = todo['description']?.toString() ?? '';
+      final blob = '$title\n$description';
+      if (LeadCaptureRules.cardTitleIsWeakClue(title) &&
+          !LeadCaptureRules.hasClearDemandVerb(blob)) {
+        return false;
+      }
+      if (LeadCaptureRules.isSellerOfferWithoutDemand(blob)) return false;
+      if (LeadCaptureRules.isExpertAdWithoutDemand(blob)) return false;
+      return true;
     }).toList();
 
     if (filtered.isEmpty && firstBatchError != null) {
@@ -221,12 +231,21 @@ class LeadPipelineService {
 
   BusinessSignals detectBusinessSignals(String content) {
     final text = content;
-    // 收紧：避免「资源/老师/顾问」日常闲聊误标
+    // 收紧：单独的「采购/岗位/预算/报价/招聘」不打商机分，避免资讯和欢迎词入库。
+    if (LeadCaptureRules.cardTitleIsWeakClue(text) ||
+        LeadCaptureRules.isSellerOfferWithoutDemand(text) ||
+        LeadCaptureRules.isExpertAdWithoutDemand(text)) {
+      return const BusinessSignals(
+        labels: [],
+        score: 0,
+        isRelevant: false,
+      );
+    }
     final labelPatterns = <({String label, RegExp regex, double score})>[
       (
         label: 'recruitment',
         regex: RegExp(
-          r'(招聘|诚聘|急招|猎头|岗位|任职要求|JD|薪资|简历)',
+          r'(诚聘|急招|猎头|岗位职责|任职要求|JD|薪资|简历)',
           caseSensitive: false,
         ),
         score: 1,
@@ -234,7 +253,7 @@ class LeadPipelineService {
       (
         label: 'procurement',
         regex: RegExp(
-          r'(求购|采购|寻购|找供应商|询价|报价|预算)',
+          r'(求购|寻购|找供应商|询价|请报价|要报价)',
           caseSensitive: false,
         ),
         score: 1,
@@ -250,7 +269,7 @@ class LeadPipelineService {
       (
         label: 'expert',
         regex: RegExp(
-          r'(找老师|找专家|找顾问|需要顾问|咨询老师|咨询专家|咨询服务)',
+          r'(找老师|找专家|找顾问|需要顾问|咨询老师|咨询专家|找讲师|寻求讲师|寻求老师|扫盲)',
           caseSensitive: false,
         ),
         score: 0.85,
@@ -468,19 +487,34 @@ class LeadPipelineService {
     for (final m in messages) {
       final content = m.content.trim();
       if (!LeadCaptureRules.isCapturableText(content)) continue;
+      if (LeadCaptureRules.cardTitleIsWeakClue(content)) continue;
+      if (LeadCaptureRules.isSellerOfferWithoutDemand(content)) continue;
+      if (LeadCaptureRules.isExpertAdWithoutDemand(content)) continue;
       String? title;
       var priority = 'medium';
       String? category;
       var confidence = 0.8;
 
-      if (RegExp(r'(招聘|诚聘|急招|猎头)').hasMatch(content)) {
-        title = extractTitleFromContent(content, RegExp(r'(招聘|诚聘|急招|猎头)'));
+      final recruitmentStrong = RegExp(r'(诚聘|急招|猎头)');
+      final recruitmentPhrase = RegExp(r'招聘');
+      final recruitmentContext = RegExp(r'(岗位职责|任职要求|薪资|简历|JD|联系方式|私聊)');
+      if (recruitmentStrong.hasMatch(content) ||
+          (recruitmentPhrase.hasMatch(content) &&
+              recruitmentContext.hasMatch(content))) {
+        title = extractTitleFromContent(
+          content,
+          RegExp(r'(招聘|诚聘|急招|猎头)'),
+        );
         priority = 'high';
         category = 'recruitment';
         confidence = 0.9;
-      } else if (RegExp(r'(求购|采购|寻购|找供应商)').hasMatch(content)) {
-        title =
-            extractTitleFromContent(content, RegExp(r'(求购|采购|寻购|找供应商)'));
+      } else if (RegExp(r'(求购|寻购|找供应商|询价|请报价|要报价)').hasMatch(content) ||
+          (RegExp(r'采购').hasMatch(content) &&
+              RegExp(r'(报价|询价|预算|找供应商|有做|哪家)').hasMatch(content))) {
+        title = extractTitleFromContent(
+          content,
+          RegExp(r'(求购|采购|寻购|找供应商|询价|报价)'),
+        );
         priority = 'high';
         category = 'procurement';
         confidence = 0.88;
@@ -490,13 +524,16 @@ class LeadPipelineService {
           RegExp(r'(找资源|寻找资源|找渠道|找合作|找场地)'),
         );
         category = 'resource';
-        // 略低于默认阈值 0.75 时仍可过；弱于招聘/求购，减少闲聊误抓
+        // 略高于默认阈值 0.75 时仍可过；弱于招聘/求购，减少闲聊误抓
         confidence = 0.78;
-      } else if (RegExp(r'(找老师|找专家|咨询老师|咨询专家|找顾问|需要顾问)')
-          .hasMatch(content)) {
+      } else if (RegExp(
+        r'(找老师|找专家|咨询老师|咨询专家|找顾问|需要顾问|找讲师|寻求讲师|寻求老师|扫盲)',
+      ).hasMatch(content)) {
         title = extractTitleFromContent(
           content,
-          RegExp(r'(找老师|找专家|咨询老师|咨询专家|找顾问|需要顾问)'),
+          RegExp(
+            r'(找老师|找专家|咨询老师|咨询专家|找顾问|需要顾问|找讲师|寻求讲师|寻求老师|扫盲)',
+          ),
         );
         category = 'expert';
         confidence = 0.76;

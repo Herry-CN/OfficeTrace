@@ -137,6 +137,17 @@ void main() {
       expect(disk, contains('"title": "求购设备"'));
     });
 
+    test('update can change category to a fixed enum', () async {
+      final lead = await store.create({
+        'title': '找渠道合作',
+        'category': 'resource',
+      });
+      final updated = await store.update(lead.id, {'category': 'procurement'});
+      expect(updated.category, 'procurement');
+      final reloaded = await store.getById(lead.id);
+      expect(reloaded!.category, 'procurement');
+    });
+
     test('toggleComplete and delete', () async {
       final lead = await store.create({'title': '找渠道', 'category': 'resource'});
       final toggled = await store.toggleComplete(lead.id);

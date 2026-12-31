@@ -95,6 +95,37 @@ void main() {
     expect(extract, contains('partnership'));
   });
 
+  test('default prompts and JSON examples use one category and forbid other', () {
+    expect(LeadPromptPack.schemeVersion, 2);
+    expect(LeadPromptPack.defaultCategories, isNot(contains('- other：')));
+    expect(LeadPromptPack.defaultCategories, contains('模型不要输出 other'));
+    expect(LeadPromptPack.defaultClassificationPrompt, contains('不要输出 other'));
+    expect(
+      LeadPromptPack.defaultExtractionPrompt,
+      contains('禁止使用 other'),
+    );
+    expect(LeadPromptPack.defaultExtractionPrompt, contains('有做……的吗'));
+    expect(LeadPromptPack.defaultClassificationPrompt, contains('课程'));
+    expect(
+      LeadPromptPack.normalizeClassificationLabel('other', ''),
+      'irrelevant',
+    );
+
+    final ai = AiClientService();
+    final classify = ai.buildClassificationPrompt('随便聊聊');
+    final extract = ai.buildExtractionPrompt('随便聊聊');
+    expect(classify, contains('"shouldExtract": false'));
+    expect(classify, isNot(contains('"shouldExtract": true')));
+    expect(extract, isNot(contains('商机 / 资源类重要信息')));
+    expect(
+      extract,
+      isNot(contains('recruitment|procurement|resource|expert|other')),
+    );
+    expect(extract, contains('"category": "recruitment"'));
+    expect(extract, contains('只填一个英文类名'));
+    expect(AiClientService.jsonOnlySystemPrompt, contains('只返回合法 JSON'));
+  });
+
   test('saved prompts are shared by a new controller', () async {
     final first = GroupMonitorController(databaseService: DatabaseService());
     final saved = await first.saveLeadPrompts(
@@ -142,5 +173,7 @@ void main() {
     expect(saved!.categories, '- 合伙信息');
     expect(saved!.classificationPrompt, LeadPromptPack.defaultClassificationPrompt);
     expect(find.text('提示词已保存'), findsOneWidget);
+    expect(find.textContaining('不应输出 other'), findsOneWidget);
+    expect(find.textContaining('规则关键词不能在本页修改'), findsOneWidget);
   });
 }
